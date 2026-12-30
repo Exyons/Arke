@@ -17,7 +17,7 @@ Download the `x86_64.pkg.tar.zst` package and `SHA256SUMS` from the [latest rele
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./arke-0.11.0-4-x86_64.pkg.tar.zst
+sudo pacman -U ./arke-0.11.0-5-x86_64.pkg.tar.zst
 ```
 
 Launch **Arke** from your application menu or run `arke`. Arke saves your open
@@ -27,6 +27,9 @@ you can bind **Super+E** to `spawn "arke"` to reopen that session.
 Install `gvfs-smb` for shared folders. In Arke, open **Network → Add network
 location** and enter an `smb://server/share` address or a Windows UNC path. Shares
 appear separately under **Network** with used and free space when the server reports it.
+
+**Open with** lets you search installed apps or choose an executable for a one-time open.
+**Open in Terminal** opens the selected folder in your configured terminal or an installed emulator.
 
 See the [Linux guide](docs/linux.md) for desktop setup and [Arch packaging](installer/arch/README.md)
 for building from source. This fork follows the [community Linux port](https://github.com/abelxiaoxing/Arke).
