@@ -26,9 +26,9 @@
 //!   `linux_popup.rs`. It opens hidden and is shown where it is first placed.
 //! - Wayland: only the compositor may place a window. The popup opens as an `AnchoredPopup` of
 //!   its owner, at the anchor the `Anchor` describes, and the compositor keeps it inside the
-//!   work area (flipped where it doesn't fit). After the first frame the window takes the size
-//!   of its panel. Where it went is not told, so a submenu's side and a drag image following the
-//!   pointer are Windows and X11 only.
+//!   work area (flipped where it doesn't fit). The first frame measures the panel, and the popup
+//!   becomes visible after the compositor places it at that size. Where it went is not told,
+//!   so a submenu's side and a drag image following the pointer are Windows and X11 only.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -243,9 +243,8 @@ impl Anchor {
         owner_origin: (i32, i32),
         scale: f32,
     ) -> Option<(AnyWindowHandle, PopupOptions)> {
-        // The popup's margin is the same on every side (the shadow's room below, above too), so
-        // that the panel's corner is at its anchor whichever way the compositor flips the window.
-        let margin = point(px(-SHADOW_X), px(-SHADOW_BOTTOM));
+        // Let the compositor anchor the panel itself, with the shadow outside its geometry.
+        let surface_padding = size(px(SHADOW_X), px(SHADOW_BOTTOM));
         // A rectangle of the screen, as the owner's window sees it (logical pixels).
         let in_window = |rect: ScreenRect| {
             Bounds::new(
@@ -274,7 +273,8 @@ impl Anchor {
                     anchor: PopupAnchor::TopLeft,
                     gravity: PopupGravity::BottomRight,
                     constraint_adjustment: adjust,
-                    offset: margin,
+                    offset: Point::default(),
+                    surface_padding,
                     grab: false,
                 },
             ),
@@ -285,7 +285,12 @@ impl Anchor {
                 owner,
                 PopupOptions {
                     parent: owner,
-                    anchor_rect: in_window(*control),
+                    anchor_rect: {
+                        let mut bounds = in_window(*control);
+                        bounds.origin.y -= px(DROP_GAP);
+                        bounds.size.height += px(2. * DROP_GAP);
+                        bounds
+                    },
                     anchor: if *align_right {
                         PopupAnchor::BottomRight
                     } else {
@@ -297,7 +302,8 @@ impl Anchor {
                         PopupGravity::BottomRight
                     },
                     constraint_adjustment: adjust,
-                    offset: point(margin.x, margin.y + px(DROP_GAP)),
+                    offset: Point::default(),
+                    surface_padding,
                     grab: false,
                 },
             ),
@@ -321,7 +327,8 @@ impl Anchor {
                         constraint_adjustment: PopupConstraintAdjustment::FLIP_X
                             | PopupConstraintAdjustment::SLIDE_Y,
                         // The panel's first row lines up with the row it opens from.
-                        offset: point(margin.x - px(OVERLAP), margin.y - *pad),
+                        offset: point(px(-OVERLAP), -*pad),
+                        surface_padding,
                         grab: false,
                     },
                 )
@@ -800,6 +807,7 @@ fn window_options(
             gravity: PopupGravity::BottomRight,
             constraint_adjustment: PopupConstraintAdjustment::empty(),
             offset: Point::default(),
+            surface_padding: Size::default(),
             grab: false,
         });
     } else {

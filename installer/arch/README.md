@@ -6,7 +6,7 @@ and `SHA256SUMS` to the same directory.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./arke-0.11.0-5-x86_64.pkg.tar.zst
+sudo pacman -U ./arke-0.11.0-6-x86_64.pkg.tar.zst
 ```
 
 Pacman installs the binary, application launcher, icons and license files.
@@ -20,7 +20,7 @@ The recipe fetches the source at its Linux release tag and builds the package.
 
 ```sh
 makepkg -s
-sudo pacman -U ./arke-0.11.0-5-x86_64.pkg.tar.zst
+sudo pacman -U ./arke-0.11.0-6-x86_64.pkg.tar.zst
 ```
 
 The community port's `PKGBUILD.bin` recipe is here for users who want its

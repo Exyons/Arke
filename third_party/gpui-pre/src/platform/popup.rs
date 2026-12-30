@@ -1,7 +1,7 @@
 use bitflags::bitflags;
 use thiserror::Error;
 
-use crate::{AnyWindowHandle, Bounds, Pixels, Point};
+use crate::{AnyWindowHandle, Bounds, Pixels, Point, Size};
 
 /// Options for a parent-anchored popup window such as a menu, dropdown, context menu or tooltip.
 ///
@@ -10,8 +10,8 @@ use crate::{AnyWindowHandle, Bounds, Pixels, Point};
 /// systems where the compositor owns window placement (Wayland) and on platforms with absolute
 /// coordinates.
 ///
-/// The popup's size comes from [`WindowOptions::window_bounds`](crate::WindowOptions), whose
-/// origin is ignored. All coordinates are in logical pixels.
+/// The popup's surface size comes from [`WindowOptions::window_bounds`](crate::WindowOptions),
+/// whose origin is ignored. All coordinates are in logical pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PopupOptions {
     /// The window the popup is anchored to.
@@ -35,6 +35,10 @@ pub struct PopupOptions {
 
     /// An additional offset applied to the popup after anchoring.
     pub offset: Point<Pixels>,
+
+    /// Wayland-only space outside the popup's visible bounds, such as its shadow.
+    /// The width applies to each horizontal edge and the height to each vertical edge.
+    pub surface_padding: Size<Pixels>,
 
     /// Whether the popup should take an explicit input grab.
     ///

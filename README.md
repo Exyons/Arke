@@ -17,7 +17,7 @@ Download the `x86_64.pkg.tar.zst` package and `SHA256SUMS` from the [latest rele
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./arke-0.11.0-5-x86_64.pkg.tar.zst
+sudo pacman -U ./arke-0.11.0-6-x86_64.pkg.tar.zst
 ```
 
 Launch **Arke** from your application menu or run `arke`. Arke saves your open
