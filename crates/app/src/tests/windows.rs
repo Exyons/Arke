@@ -477,7 +477,8 @@ fn title_bar_close_saves_and_restores_open_tabs(cx: &mut TestAppContext) {
     fs.insert_many("/first", 1);
     fs.insert_many("/second", 1);
     let (workspace, visual) = setup_workspace(cx, Arc::clone(&fs), "/first");
-    settings(&mut visual.cx, |s| s.start_location = StartLocation::Home);
+    // With the start location a new Linux setup has.
+    settings(&mut visual.cx, |_| {});
     visual.update(|window, cx| {
         workspace.update(cx, |workspace, cx| {
             workspace.open_tab(p("/second"), 1, true, window, cx);
@@ -487,10 +488,7 @@ fn title_bar_close_saves_and_restores_open_tabs(cx: &mut TestAppContext) {
 
     click_drawn(visual, "win-close");
     visual.run_until_parked();
-    assert!(
-        workspaces(&mut visual.cx).is_empty(),
-        "close without asking"
-    );
+    assert!(workspaces(&visual.cx).is_empty(), "close without asking");
 
     let cx = &mut visual.cx;
     let services = services(&fs);
@@ -538,7 +536,7 @@ fn saved_tabs_are_kept_when_another_window_stays_open(cx: &mut TestAppContext) {
     click_drawn(visual, "win-close");
     visual.run_until_parked();
 
-    assert_eq!(workspaces(&mut visual.cx).len(), 1);
+    assert_eq!(workspaces(&visual.cx).len(), 1);
     let saved = saved_windows(&mut visual.cx);
     assert_eq!(saved.len(), 2);
     assert_eq!(saved[0].first_folder(), Some(&p("/other")));
@@ -550,6 +548,60 @@ fn saved_tabs_are_kept_when_another_window_stays_open(cx: &mut TestAppContext) {
             .map(|tab| tab.panes[0].clone())
             .collect::<Vec<_>>(),
         [p("/first"), p("/second")]
+    );
+}
+
+/// Closing a window saves its tabs; what new windows open to stays the user's choice.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn closing_a_window_keeps_the_chosen_start_location(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many("/first", 1);
+    let (_, visual) = setup_workspace(cx, Arc::clone(&fs), "/first");
+    settings(&mut visual.cx, |s| {
+        s.start_location = StartLocation::HomePage;
+    });
+    click_drawn(visual, "win-close");
+    visual.run_until_parked();
+
+    assert_eq!(saved_firsts(&mut visual.cx), [p("/first")]);
+    let start = visual
+        .cx
+        .update(|cx| SettingsStore::global(cx).read(cx).settings.start_location);
+    assert_eq!(start, StartLocation::HomePage);
+}
+
+/// With one window left open, opening and closing another on the same folder over and over must
+/// not add a window to the next start each time.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn a_window_closed_again_on_the_same_tabs_is_saved_once(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for path in ["/stays", "/again", "/other"] {
+        fs.insert_many(path, 1);
+    }
+    let (_, visual) = setup_workspace(cx, Arc::clone(&fs), "/stays");
+    let cx = &mut visual.cx;
+    settings(cx, |s| s.single_window = false);
+    let services = services(&fs);
+    for path in ["/again", "/again", "/other", "/again"] {
+        cx.update(|cx| {
+            crate::handle_open(cx, &services, request(Some(path), true), Instant::now())
+        });
+        settle(cx);
+        window_on(cx, path)
+            .update(cx, |_, window, cx| {
+                window.defer(cx, Workspace::request_window_close);
+            })
+            .unwrap();
+        settle(cx);
+    }
+
+    assert_eq!(workspaces(cx).len(), 1);
+    assert_eq!(
+        saved_firsts(cx),
+        [p("/stays"), p("/other"), p("/again")],
+        "each set of tabs once, the one closed last at the end"
     );
 }
 

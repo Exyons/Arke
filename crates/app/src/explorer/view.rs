@@ -3169,11 +3169,32 @@ fn segment(
 }
 
 /// Window buttons styled like the other icon buttons (rounded, same stroke), not imitating Windows.
-/// Clicks are still handled by the system (`WindowControlArea`), so maximize gets the Windows 11
-/// snap layouts menu. Maximized, they also take the screen edge above them and Close the corner
+/// On Windows the system handles the clicks (`WindowControlArea`), so maximize gets the Windows 11
+/// snap layouts menu; GPUI's Linux windows have no such areas and the buttons take the clicks
+/// themselves. Maximized, they also take the screen edge above them and Close the corner
 /// (`caption.rs`).
 pub(crate) fn caption_buttons(window: &Window) -> impl IntoElement {
     caption_group(window).pl(theme::s_8())
+}
+
+/// What a press on a window button does where the system doesn't handle it.
+fn press_caption_button(area: WindowControlArea, window: &mut Window, cx: &mut App) {
+    match area {
+        WindowControlArea::Min => window.minimize_window(),
+        WindowControlArea::Max if window.is_maximized() => restore_window(window),
+        WindowControlArea::Max => window.zoom_window(),
+        _ => crate::workspace::Workspace::request_window_close(window, cx),
+    }
+}
+
+/// Takes a maximized window back to its size.
+pub(crate) fn restore_window(window: &Window) {
+    if cfg!(target_os = "linux") {
+        // Zooming a maximized window restores it there.
+        window.zoom_window();
+    } else if let Some(hwnd) = super::Explorer::owner_from(window) {
+        crate::platform::sys::restore_window(hwnd);
+    }
 }
 
 /// [`caption_buttons`] without the space before them (the title row makes that space a drag
@@ -3182,8 +3203,7 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
     let maximized = window.is_maximized();
     let gap = theme::s_2();
     let button = |id: &'static str, icon: Icon, area: WindowControlArea, close: bool| {
-        // Linux does not use GPUI's native caption hit tests.
-        let close_on_click = cfg!(target_os = "linux") && close;
+        let takes_clicks = cfg!(target_os = "linux");
         div()
             .id(id)
             .debug_selector(|| id.to_owned())
@@ -3194,16 +3214,7 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
                 _ => t!("window.close"),
             })
             // A screen reader's Enter comes this way (#322).
-            .a11y_on_click(move |window, cx| match area {
-                WindowControlArea::Min => window.minimize_window(),
-                WindowControlArea::Max if maximized => {
-                    if let Some(hwnd) = super::Explorer::owner_from(window) {
-                        crate::platform::sys::restore_window(hwnd);
-                    }
-                }
-                WindowControlArea::Max => window.zoom_window(),
-                _ => crate::workspace::Workspace::request_window_close(window, cx),
-            })
+            .a11y_on_click(move |window, cx| press_caption_button(area, window, cx))
             .group(id)
             .size(theme::h_ctl())
             .flex()
@@ -3211,10 +3222,10 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
             .items_center()
             .justify_center()
             .rounded(theme::r_8())
-            .when(close_on_click, |d| {
-                d.on_click(|_, window, cx| crate::workspace::Workspace::request_window_close(window, cx))
+            .when(takes_clicks, |d| {
+                d.on_click(move |_, window, cx| press_caption_button(area, window, cx))
             })
-            .when(!close_on_click, |d| {
+            .when(!takes_clicks, |d| {
                 d.window_control_area(area)
                     .child(crate::caption::edge_hit(area, close, gap))
             })
@@ -3224,7 +3235,7 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
                 svg()
                     .path(icon.path())
                     .size(theme::icon())
-                    .text_color(if close && !close_on_click && crate::caption::close_edge_hovered() {
+                    .text_color(if close && !takes_clicks && crate::caption::close_edge_hovered() {
                         theme::on_signal()
                     } else {
                         theme::text_muted()

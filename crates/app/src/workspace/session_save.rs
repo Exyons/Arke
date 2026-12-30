@@ -57,16 +57,6 @@ impl Workspace {
             window_place(window),
             cx,
         );
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            if store.settings.start_location != crate::settings::StartLocation::LastSession {
-                store.update(
-                    |settings| {
-                        settings.start_location = crate::settings::StartLocation::LastSession
-                    },
-                    cx,
-                );
-            }
-        });
     }
 
     /// The Settings or Recycle Bin page tab `ix` shows, which it comes back as (#598).

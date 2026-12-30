@@ -4284,11 +4284,7 @@ impl Workspace {
             }
             SidebarAction::WindowMinimize => window.minimize_window(),
             SidebarAction::WindowMaximize => window.zoom_window(),
-            SidebarAction::WindowRestore => {
-                if let Some(hwnd) = Explorer::owner_from(window) {
-                    crate::platform::sys::restore_window(hwnd);
-                }
-            }
+            SidebarAction::WindowRestore => crate::explorer::restore_window(window),
             SidebarAction::WindowClose => self.close_window(window, cx),
             SidebarAction::OpenSettings => {
                 self.open_settings(&super::OpenSettings, window, cx);

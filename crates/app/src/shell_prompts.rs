@@ -163,6 +163,7 @@ pub(crate) enum ShellPromptEvent {
 }
 
 /// Arke's dialog for a [`Prompt`]: a conflict's choices, or a password.
+#[expect(clippy::struct_excessive_bools, reason = "independent states of the dialog")]
 pub(crate) struct ShellPromptDialog {
     prompt: Prompt,
     leaving: bool,
@@ -351,6 +352,7 @@ impl ShellPromptDialog {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel(cx)))
     }
 
+    #[expect(clippy::expect_used, reason = "the chooser is made with its search box")]
     fn query(&self, cx: &App) -> String {
         self.search.as_ref().expect("chooser has search").read(cx).committed_text()
     }
@@ -399,6 +401,7 @@ impl ShellPromptDialog {
         });
     }
 
+    #[expect(clippy::expect_used, reason = "the chooser is made with its search box")]
     fn app_rows(&self, apps: &[AppChoice], kind: &str, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let dialog = cx.entity().downgrade();
         let search = self.search.as_ref().expect("chooser has search");

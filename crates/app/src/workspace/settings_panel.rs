@@ -2574,8 +2574,8 @@ fn shortcut_description(cx: &gpui::App) -> Cow<'static, str> {
         Status::Unavailable => t!("settings.shortcut_unavailable"),
     }
 }
-#[cfg(target_os = "linux")]
 
+#[cfg(target_os = "linux")]
 fn linux_takeover_card(s: &Settings, error: Option<&str>) -> AnyElement {
     let control = div()
         .flex()

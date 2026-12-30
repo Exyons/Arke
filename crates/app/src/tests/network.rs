@@ -22,7 +22,7 @@ fn added_smb_folders_open_separate_tabs_with_short_titles(cx: &mut TestAppContex
         });
         let dialog = ws.update(cx, |ws, _| ws.net_dialog_for_test()).unwrap();
         dialog.update(cx, |_, cx| {
-            cx.emit(NetDialogEvent::Connected(Some(folder.into())))
+            cx.emit(NetDialogEvent::Connected(Some(folder.into())));
         });
         cx.run_until_parked();
         let active = ws.update(cx, |ws, _| ws.active_view().clone());

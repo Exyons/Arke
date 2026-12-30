@@ -12,6 +12,7 @@ use crate::workspace::{LastActiveWindow, Workspace};
 #[derive(Default)]
 struct OpenWindows {
     live: Vec<(WindowId, SessionWindow)>,
+    /// Windows the user closed while others stayed open, the one closed last at the end.
     kept: Vec<SessionWindow>,
 }
 
@@ -61,7 +62,11 @@ pub(crate) fn keep_tabs_on_close(
         });
     save_tabs(window, session, place, cx);
     if let Some(saved) = keep {
-        cx.global_mut::<OpenWindows>().kept.push(saved);
+        // The same tabs closed again replace their earlier copy, or every window opened and closed
+        // beside another would come back at the next start.
+        let kept = &mut cx.global_mut::<OpenWindows>().kept;
+        kept.retain(|w| w.session != saved.session);
+        kept.push(saved);
     }
 }
 

@@ -121,7 +121,7 @@ pub fn connect_smb(request: &NetConnect) -> io::Result<PathBuf> {
             MOUNT_TIMEOUT,
             file.mount_enclosing_volume_future(gio::MountMountFlags::NONE, Some(&operation)),
         ))
-        .map_err(|_| {
+        .map_err(|_elapsed| {
             io::Error::new(
                 ErrorKind::TimedOut,
                 "Connecting to the shared folder timed out",

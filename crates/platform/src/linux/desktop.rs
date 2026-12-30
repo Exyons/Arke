@@ -417,8 +417,7 @@ fn handler_ids<'a>(
     let cached = mime.into_iter().flat_map(move |mime| {
         dirs.data.iter().flat_map(move |dir| {
             std::fs::read_to_string(dir.join("applications/mimeinfo.cache"))
-                .map(|cache| cache_default(&cache, mime))
-                .unwrap_or_default()
+                .map_or_default(|cache| cache_default(&cache, mime))
         })
     });
     let scanned = std::iter::once_with(move || {
@@ -910,7 +909,7 @@ fn terminal_command(
 ) -> Result<Command, TerminalError> {
     // Respect an explicit command (including its arguments and any spawn error). Otherwise
     // prefer the desktop's launcher and the distribution's alternative to a specific emulator.
-    let mut words = terminal.map(split_words).unwrap_or_default().into_iter();
+    let mut words = terminal.map_or_default(split_words).into_iter();
     let program = match words.next() {
         Some(program) => program,
         None => terminal_on_path(path.ok_or(TerminalError::None)?).ok_or(TerminalError::None)?,

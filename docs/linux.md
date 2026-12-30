@@ -103,7 +103,8 @@ its Linux release tag.
 ## Session integration
 
 Closing a window saves its open tabs and the selected tab. Start `arke` without a
-folder argument to restore the saved session. For niri, add this binding inside
+folder argument to restore the saved session, or choose another start under **New windows
+open to** in Settings. For niri, add this binding inside
 your existing `binds` block or edit the entry for **Super+E**.
 
 ```kdl

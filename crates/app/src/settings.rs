@@ -341,12 +341,13 @@ pub(crate) enum Material {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StartLocation {
     /// User profile folder.
-    #[default]
+    #[cfg_attr(not(target_os = "linux"), default)]
     Home,
     /// The last folder visited.
     LastFolder,
     /// Every window open when Arke last quit, with all its tabs and splits, like a browser. If a
-    /// window is already open, new windows open Home.
+    /// window is already open, new windows open Home. The default on Linux.
+    #[cfg_attr(target_os = "linux", default)]
     LastSession,
     /// Home page (recent files, drives, network locations).
     HomePage,
