@@ -30,7 +30,7 @@ use std::time::SystemTime;
 
 use arke_platform::linux::mounts::Mount;
 use arke_platform::linux::user_dirs::UserDir;
-use arke_platform::linux::{desktop, locale, mounts, time, user_dirs};
+use arke_platform::linux::{desktop, locale, mounts, net, time, user_dirs};
 use gpui::ClipboardItem;
 use rust_i18n::t;
 
@@ -148,6 +148,9 @@ fn drives() -> Vec<Place> {
             (mount.point.clone(), kind)
         })
         .collect();
+    for mount in mounts.iter().filter(|mount| mount.is_gvfs_root()) {
+        places.extend(virtual_shares(mount).into_iter().flatten());
+    }
     for mount in mounts::drives_from(mounts) {
         if let Some(shares) = virtual_shares(&mount) {
             places.extend(shares);
@@ -165,21 +168,26 @@ fn virtual_shares(mount: &Mount) -> Option<Vec<Place>> {
         return None;
     }
     let read = std::fs::read_dir(&mount.point).ok()?;
-    let shares: Vec<Place> = read
+    let mut shares: Vec<Place> = read
         .flatten()
         .filter(|entry| entry.file_name().to_string_lossy().contains(':'))
         .map(|entry| {
+            let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
+            let smb = net::smb_mount_name(&path);
+            // This runs on the places worker, since a network filesystem can be slow to answer.
+            let space = smb.as_ref().and_then(|_| mounts::space(&path));
             Place {
-                label: share_label(&name),
-                path: entry.path(),
+                label: smb.unwrap_or_else(|| share_label(&name)),
+                path,
                 kind: PlaceKind::Drive {
                     remote: true,
-                    space: None,
+                    space,
                 },
             }
         })
         .collect();
+    shares.sort_by(|a, b| a.label.cmp(&b.label).then_with(|| a.path.cmp(&b.path)));
     (!shares.is_empty()).then_some(shares)
 }
 
@@ -721,6 +729,22 @@ impl Shell for LinuxShell {
         None
     }
 
+    fn net_connect(
+        &self,
+        request: &crate::shell::NetConnect,
+    ) -> Result<Option<PathBuf>, ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        arke_platform::linux::net::connect_smb(request)
+            .map(Some)
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::PermissionDenied => crate::shell::NetError::BadLogin.into(),
+                std::io::ErrorKind::Unsupported => ShellError::Io(std::io::Error::other(
+                    t!("net.smb_backend_missing").into_owned(),
+                )),
+                _ => ShellError::Io(error),
+            })
+    }
+
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         autostart::set(on).map_err(ShellError::from)
     }
@@ -903,6 +927,35 @@ fn terminal_error(error: desktop::TerminalError) -> ShellError {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    #[ignore = "requires a mounted SMB share in the desktop session"]
+    fn shared_folder_connects_to_a_mounted_smb_location() {
+        let share = std::env::var("ARKE_TEST_SMB_SHARE").expect("set an SMB share to test");
+        let user = std::env::var("ARKE_TEST_SMB_USER").expect("set the mounted share's user");
+        let result = LinuxShell.net_connect(&crate::shell::NetConnect {
+            share: share.into(),
+            drive: None,
+            credentials: Some((user, String::new())),
+            remember: false,
+        });
+        let path = result
+            .expect("shared folder connection failed")
+            .expect("missing local path");
+        assert!(path.is_absolute());
+        assert!(std::fs::read_dir(&path).is_ok());
+        let places = LinuxShell.load_places();
+        let place = places
+            .iter()
+            .find(|place| place.path == path)
+            .expect("mounted folder missing from Network places");
+        let expected = std::env::var("ARKE_TEST_SMB_LABEL").expect("set the share's short label");
+        assert_eq!(place.label, expected);
+        assert!(
+            matches!(place.kind, PlaceKind::Drive { remote: true, space: Some((free, total)) }
+            if total > 0 && free <= total)
+        );
+    }
 
     #[test]
     fn an_internal_drag_moves_only_within_one_known_mount() {

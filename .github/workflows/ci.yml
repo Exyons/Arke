@@ -160,7 +160,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            build-essential pkg-config libglib2.0-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libfontconfig1-dev libfreetype6-dev libx11-xcb-dev \
             libxext-dev libx11-dev libgl1-mesa-dev libegl-mesa0 \
             libvulkan-dev mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-xkb1 \

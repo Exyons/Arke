@@ -1,37 +1,33 @@
-# Arch Linux
+# Arch Linux packages
 
-Two AUR packages, alternatives to each other; install one:
+The [latest release](https://github.com/Exyons/Arke/releases/latest) includes a
+native `arke` package for Arch Linux and CachyOS on x86-64. Download the package
+and `SHA256SUMS` to the same directory.
 
-- `arke` (`PKGBUILD`) builds from source with Arch's `rust` and `cargo` packages.
-- `arke-bin` (`PKGBUILD.bin`) repackages the tarball of a fork release, built on Ubuntu 22.04,
-  so it runs with glibc 2.35 and later.
-
-Upstream Koimsurai/Arke ships Windows only, so both follow the Linux releases of
-<https://github.com/abelxiaoxing/Arke>: one `linux-<version>-<build>` tag each. Both recipes pin
-that tag's commit (`_commit`; `PKGBUILD.bin` also `_tag` and the tarball's digest), and both
-require `plocate`.
-
-## New release
-
-In both recipes set `pkgver` and `_commit` (in `PKGBUILD.bin` also `_tag` and the digest from
-the release's `SHA256SUMS`), and reset `pkgrel` to 1. Then, in each AUR checkout
-(`ssh://aur@aur.archlinux.org/arke.git`, `.../arke-bin.git`):
-
-```bash
-cp <Arke checkout>/installer/arch/PKGBUILD .   # PKGBUILD.bin for arke-bin
-makepkg --printsrcinfo > .SRCINFO
-namcap PKGBUILD && makepkg -si                  # the build is the test
-git commit -am 'upstream release' && git push
+```sh
+sha256sum -c SHA256SUMS
+sudo pacman -U ./arke-0.11.0-4-x86_64.pkg.tar.zst
 ```
 
-## Build a recipe here
+Pacman installs the binary, application launcher, icons and license files.
+Install `gvfs-smb` for SMB connections. Check that your system has a Vulkan
+driver for your graphics hardware.
 
-On Arch with `base-devel`, in this directory:
+## Build from source
 
-```bash
-makepkg -s                     # arke
-makepkg -p PKGBUILD.bin -s     # arke-bin
+On Arch Linux, install `base-devel`, then run the following from this directory.
+The recipe fetches the source at its Linux release tag and builds the package.
+
+```sh
+makepkg -s
+sudo pacman -U ./arke-0.11.0-4-x86_64.pkg.tar.zst
 ```
 
-Install one resulting `.pkg.tar.zst` with `pacman -U`. Each fork release also carries prebuilt
-`arke` and `arke-bin` Arch packages for `pacman -U` without the AUR.
+The community port's `PKGBUILD.bin` recipe is here for users who want its
+prebuilt tarball. The two recipes install to the same paths, so choose one.
+
+## Prepare a release
+
+Set `pkgver` and `pkgrel` in `PKGBUILD`. Tag the release commit with
+`linux-<pkgver>-<pkgrel>`. Build the package with `makepkg` and upload it with a
+`SHA256SUMS` file generated with `sha256sum`.

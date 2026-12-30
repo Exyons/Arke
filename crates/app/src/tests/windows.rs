@@ -470,6 +470,89 @@ fn an_unchecked_folder_opens_only_once_it_is_found(cx: &mut TestAppContext) {
     assert_eq!(workspaces(cx).len(), 2);
 }
 
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn title_bar_close_saves_and_restores_open_tabs(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many("/first", 1);
+    fs.insert_many("/second", 1);
+    let (workspace, visual) = setup_workspace(cx, Arc::clone(&fs), "/first");
+    settings(&mut visual.cx, |s| s.start_location = StartLocation::Home);
+    visual.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_tab(p("/second"), 1, true, window, cx);
+            assert_eq!(workspace.tab_titles_for_test(cx), ["first", "second"]);
+        });
+    });
+
+    click_drawn(visual, "win-close");
+    visual.run_until_parked();
+    assert!(
+        workspaces(&mut visual.cx).is_empty(),
+        "close without asking"
+    );
+
+    let cx = &mut visual.cx;
+    let services = services(&fs);
+    assert!(cx.update(|cx| crate::handle_open(
+        cx,
+        &services,
+        request(None, false),
+        Instant::now()
+    )));
+    settle(cx);
+    let reopened = workspaces(cx);
+    assert_eq!(reopened.len(), 1);
+    assert_eq!(
+        tabs_of(reopened[0], cx),
+        [Some(p("/first")), Some(p("/second"))]
+    );
+    assert_eq!(active_tab(reopened[0], cx), Some(p("/second")));
+}
+
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn saved_tabs_are_kept_when_another_window_stays_open(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for path in ["/first", "/second", "/other"] {
+        fs.insert_many(path, 1);
+    }
+    let (workspace, visual) = setup_workspace(cx, Arc::clone(&fs), "/first");
+    settings(&mut visual.cx, |s| s.start_location = StartLocation::Home);
+    visual.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_tab(p("/second"), 1, true, window, cx);
+        });
+    });
+    let services = services(&fs);
+    visual.cx.update(|cx| {
+        assert!(crate::handle_open(
+            cx,
+            &services,
+            request(Some("/other"), true),
+            Instant::now()
+        ));
+    });
+    settle(&mut visual.cx);
+
+    click_drawn(visual, "win-close");
+    visual.run_until_parked();
+
+    assert_eq!(workspaces(&mut visual.cx).len(), 1);
+    let saved = saved_windows(&mut visual.cx);
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].first_folder(), Some(&p("/other")));
+    assert_eq!(
+        saved[1]
+            .session
+            .tabs
+            .iter()
+            .map(|tab| tab.panes[0].clone())
+            .collect::<Vec<_>>(),
+        [p("/first"), p("/second")]
+    );
+}
+
 /// The forum report: with two windows open, the second one's tabs no longer replace the
 /// first's. Each window is saved; closing one of several drops it, closing the last keeps it.
 #[gpui::test]

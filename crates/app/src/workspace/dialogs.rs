@@ -13,7 +13,7 @@ use crate::archive_password::{ArchivePasswordDialog, ArchivePasswordEvent, Passw
 use crate::explorer::Explorer;
 use crate::motion::Leaving;
 use crate::net_dialog::{NetDialog, NetDialogEvent, NetDialogKind};
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, SidebarSection};
 #[cfg(target_os = "linux")]
 use crate::shell_prompts::{Answer, Prompt, ShellPromptDialog, ShellPromptEvent};
 
@@ -288,14 +288,37 @@ impl Workspace {
                 );
             }
             NetDialogEvent::UseSystemDialog => self.system_drive_dialog(true, window, cx),
-            NetDialogEvent::Connected => {
-                // Reload the sidebar drives and reopen the path in the tab that asked to log in.
-                self.reload_all_places(cx);
-                if let Some((view, path)) = slot.after {
+            NetDialogEvent::Connected(mount) => {
+                if let Some((view, original_path)) = slot.after {
+                    let path = mount.clone().unwrap_or(original_path);
                     view.update(cx, |v, cx| {
                         v.navigate(path, arke_core::NavKind::New, cx);
                     });
+                } else if let Some(path) = mount {
+                    let settings = SettingsStore::global(cx);
+                    if settings
+                        .read(cx)
+                        .settings
+                        .is_collapsed(SidebarSection::Network)
+                    {
+                        settings.update(cx, |store, cx| {
+                            store.update(
+                                |settings| settings.toggle_collapsed(SidebarSection::Network),
+                                cx,
+                            );
+                        });
+                    }
+                    if let Some(tab) = self
+                        .tabs
+                        .iter()
+                        .position(|tab| tab.view().read(cx).display_path() == Some(path.as_path()))
+                    {
+                        self.activate(tab, window, cx);
+                    } else {
+                        self.open_tab(path.clone(), self.tabs.len(), true, window, cx);
+                    }
                 }
+                self.reload_all_places(cx);
             }
             NetDialogEvent::RemoteConnected {
                 place,

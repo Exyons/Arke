@@ -31,11 +31,13 @@ const KEEP: &AsciiSet = &percent_encoding::NON_ALPHANUMERIC
     .remove(b'/');
 
 /// Why a place has no trash.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NoTrash {
     /// The file system is mounted read-only, or its root isn't ours to write and keeps no trash.
+    #[error("this file system has no trash")]
     ReadOnly,
     /// Not on any mounted file system we know of, or nothing there to stat.
+    #[error("not on a file system with a trash")]
     Unknown,
 }
 
@@ -353,15 +355,8 @@ fn put_in(
     progress: Option<&OpProgress>,
 ) -> Result<TrashItem, io::Error> {
     let absolute = std::path::absolute(path).map_err(|e| io::Error::new(e.kind(), "path"))?;
-    let dir = trash_in(home_trash, &absolute, true).map_err(|kind| {
-        io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            match kind {
-                NoTrash::ReadOnly => "this file system has no trash",
-                NoTrash::Unknown => "not on a file system with a trash",
-            },
-        )
-    })?;
+    let dir = trash_in(home_trash, &absolute, true)
+        .map_err(|cause| io::Error::new(io::ErrorKind::PermissionDenied, cause))?;
     let name = absolute
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

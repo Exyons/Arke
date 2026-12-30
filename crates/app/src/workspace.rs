@@ -662,6 +662,10 @@ impl Workspace {
     ) -> Self {
         // Mode priority: ARKE_THEME (for screenshots and tests), then settings, then system.
         apply_theme(window, cx);
+        window.on_window_should_close(cx, |window, cx| {
+            Self::save_closing_workspace(window, cx);
+            true
+        });
         let appearance =
             cx.observe_window_appearance(window, move |this: &mut Self, window, cx| {
                 this.sync_look(window, cx);
@@ -1834,7 +1838,7 @@ impl Workspace {
                 }
                 return;
             }
-            window.remove_window();
+            self.close_window(window, cx);
             return;
         }
         self.remember_closed(ix, cx);

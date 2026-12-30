@@ -132,9 +132,11 @@ features = [
 # Linux: local time and the free space of a mount (`linux/time.rs`, `linux/mounts.rs`) are the C
 # library's; `file:` URLs for applications that take them (`linux/desktop.rs`).
 [target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.22"
 libc = "0.2"
 percent-encoding.workspace = true
 tempfile.workspace = true
+url = "2"
 # The session bus: the desktop's portals (its "Open with" dialog).
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 # Remembered remote passwords: the desktop's Secret Service, using the same runtime as GPUI.

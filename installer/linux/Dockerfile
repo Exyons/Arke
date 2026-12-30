@@ -11,7 +11,7 @@ FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential curl ca-certificates file pkg-config git binutils squashfs-tools \
-        libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev \
+        libglib2.0-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev \
         libfreetype6-dev libx11-xcb-dev libxext-dev libx11-dev libgl1-mesa-dev \
         libegl-mesa0 libvulkan-dev \
     && rm -rf /var/lib/apt/lists/*

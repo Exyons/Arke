@@ -1,9 +1,7 @@
 //! The last session: the tabs and place of every open window, kept in the settings as they change,
 //! so "New windows open to: Last tabs" brings all of them back, like a browser.
 //!
-//! The session is what was open when Arke last quit. Closing one of several windows drops it from
-//! the session; the last window closing keeps it, and Quit in the notification area or Windows
-//! shutting down closes no window one by one, so every window open then stays.
+//! The session contains the windows open when Arke last quit and the windows closed by the user.
 
 use gpui::{AnyWindowHandle, App, Global, WindowId};
 
@@ -12,7 +10,10 @@ use crate::workspace::{LastActiveWindow, Workspace};
 
 /// The open windows' part of the session, the window used last first.
 #[derive(Default)]
-struct OpenWindows(Vec<(WindowId, SessionWindow)>);
+struct OpenWindows {
+    live: Vec<(WindowId, SessionWindow)>,
+    kept: Vec<SessionWindow>,
+}
 
 impl Global for OpenWindows {}
 
@@ -40,6 +41,28 @@ pub(crate) fn save_tabs(
             open.insert(0, (window, SessionWindow { session, place }));
         }
     });
+}
+
+/// Preserve the final snapshot when the user closes a window.
+pub(crate) fn keep_tabs_on_close(
+    window: WindowId,
+    session: Session,
+    place: WindowPlace,
+    cx: &mut App,
+) {
+    let place = Some(place);
+    let keep = cx
+        .windows()
+        .iter()
+        .any(|w| w.window_id() != window && w.downcast::<Workspace>().is_some())
+        .then(|| SessionWindow {
+            session: session.clone(),
+            place,
+        });
+    save_tabs(window, session, place, cx);
+    if let Some(saved) = keep {
+        cx.global_mut::<OpenWindows>().kept.push(saved);
+    }
 }
 
 /// A window moved or was resized.
@@ -78,20 +101,26 @@ fn closed(cx: &mut App, window: WindowId) {
     } else {
         // The last window: the saved session keeps it. The next window to save starts the session
         // anew, so this one isn't saved beside it.
-        cx.global_mut::<OpenWindows>().0.clear();
+        *cx.global_mut::<OpenWindows>() = OpenWindows::default();
     }
 }
 
 /// Applies `f` to the open windows and writes the session if that changed anything.
 fn change(cx: &mut App, f: impl FnOnce(&mut Vec<(WindowId, SessionWindow)>)) {
     init(cx);
-    let open = &mut cx.global_mut::<OpenWindows>().0;
+    let session = cx.global_mut::<OpenWindows>();
+    let open = &mut session.live;
     let before = open.clone();
     f(open);
     if *open == before || open.is_empty() {
         return;
     }
-    let windows: Vec<SessionWindow> = open.iter().map(|(_, w)| w.clone()).collect();
+    let windows: Vec<SessionWindow> = open
+        .iter()
+        .map(|(_, w)| w)
+        .chain(&session.kept)
+        .cloned()
+        .collect();
     SettingsStore::global(cx).update(cx, |store, cx| {
         store.update(
             |st| {

@@ -49,17 +49,17 @@ use std::rc::Rc;
 fn tree_indent() -> gpui::Pixels {
     crate::theme::scaled_px(16.)
 }
-/// Drive usage bar: thin, under the label, inside the row (the row keeps its height).
+/// Drive usage bar below the capacity figures.
 fn usage_bar_h() -> gpui::Pixels {
     crate::theme::scaled_px(3.)
 }
 
-/// Free space shown on a drive row: the text on the right and the used share for the bar.
+/// Space shown on a drive row, its tooltip and the used share for the bar.
 struct DriveSpace {
-    free: String,
+    text: String,
+    free_detail: Option<String>,
+    tooltip: SharedString,
     used: f32,
-    /// Free and total bytes, for the row's tooltip.
-    bytes: (u64, u64),
 }
 /// Max subfolders listed per folder; past that a tree is not useful.
 const TREE_MAX_CHILDREN: usize = 500;
@@ -3212,13 +3212,28 @@ impl Workspace {
             PlaceKind::Phone => (Icon::Phone, None),
             PlaceKind::Cloud => (Icon::Cloud, None),
         };
-        // Drives get free space on the right and a thin usage bar under the label.
+        let show_used = cfg!(target_os = "linux")
+            && matches!(place.kind, PlaceKind::Drive { remote: true, .. });
         let space = space.filter(|&(_, total)| total > 0).map(|(free, total)| {
-            let used = 1. - free as f32 / total as f32;
+            let used = total.saturating_sub(free);
+            let format = arke_core::format::format_size;
+            let free = format(free);
+            let (text, free_detail, tooltip) = if show_used {
+                let used = format(used);
+                (
+                    t!("sidebar.space_used", used = &used).into_owned(),
+                    Some(t!("sidebar.space_free", free = &free).into_owned()),
+                    t!("props.used_of", used = used, total = format(total)).into_owned(),
+                )
+            } else {
+                let tooltip = t!("home.space", free = &free, total = format(total)).into_owned();
+                (free, None, tooltip)
+            };
             DriveSpace {
-                free: arke_core::format::format_size(free),
-                used: used.clamp(0., 1.),
-                bytes: (free, total),
+                text,
+                free_detail,
+                tooltip: tooltip.into(),
+                used: used as f32 / total as f32,
             }
         });
         let label = crate::place_names::place_label(
@@ -3288,8 +3303,10 @@ impl Workspace {
         } else {
             self.sidebar_rename_box(path)
         };
-        // A drive: what the number on the right is, as File Explorer's navigation pane tells.
-        let space_tip = space.as_ref().map(|s| s.bytes);
+        let space_tip = space.as_ref().map(|space| space.tooltip.clone());
+        let capacity_below_name = space
+            .as_ref()
+            .is_some_and(|space| space.free_detail.is_some());
         let indent = tree_indent() * depth as f32;
         let side = if favorite { "f" } else { "" };
         let key = SharedString::from(format!("{side}tree-{depth}-{}", path.display()));
@@ -3314,7 +3331,8 @@ impl Workspace {
                 .when(here, |d| d.aria_selected(true))
                 .when(!leaf, |d| d.aria_expanded(expanded))
                 .relative()
-                .h(theme::h_row_side())
+                .when(!capacity_below_name, |d| d.h(theme::h_row_side()))
+                .when(capacity_below_name, |d| d.min_h(theme::h_row_side()).py(theme::s_4()))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -3378,15 +3396,8 @@ impl Workspace {
                         this.open_sidebar_menu(e.position, menu, cx);
                     }),
                 )
-                .when_some(space_tip, |d, (free, total)| {
-                    d.tooltip(move |_, cx| {
-                        let text = t!(
-                            "home.space",
-                            free = arke_core::format::format_size(free),
-                            total = arke_core::format::format_size(total)
-                        );
-                        cx.new(|_| Tooltip(text.into_owned().into())).into()
-                    })
+                .when_some(space_tip, |d, text| {
+                    d.tooltip(move |_, cx| cx.new(|_| Tooltip(text.clone())).into())
                 });
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
@@ -4277,7 +4288,7 @@ impl Workspace {
                     crate::platform::sys::restore_window(hwnd);
                 }
             }
-            SidebarAction::WindowClose => window.remove_window(),
+            SidebarAction::WindowClose => self.close_window(window, cx),
             SidebarAction::OpenSettings => {
                 self.open_settings(&super::OpenSettings, window, cx);
             }
@@ -5269,8 +5280,7 @@ impl Workspace {
     }
 }
 
-/// Tree row label. Drives add their free space on the right and a usage bar under both, which
-/// starts at the label's left edge and fits inside the row (its height matches the other rows).
+/// Tree row label with capacity and a usage bar for drives.
 fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
     let Some(space) = space else {
         // Most rows are folders: one text box, as before. A drive keeps its letter in view.
@@ -5289,6 +5299,30 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
             .flex()
             .child(crate::place_names::drive_name(label));
     };
+    let name = crate::place_names::drive_name(label);
+    let space_text = div()
+        .flex_none()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle());
+    let details = if let Some(free) = space.free_detail {
+        div().flex().flex_col().gap(theme::s_2()).child(name).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(theme::s_8())
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .child(div().flex_none().child(space.text))
+                .child(div().flex_none().child(free)),
+        )
+    } else {
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .child(name.flex_1())
+            .child(space_text.child(space.text))
+    };
     div()
         .flex_1()
         .min_w_0()
@@ -5296,20 +5330,7 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
         .flex()
         .flex_col()
         .gap(theme::s_2())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme::s_8())
-                .child(crate::place_names::drive_name(label).flex_1())
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_subtle())
-                        .child(space.free),
-                ),
-        )
+        .child(details)
         .child(
             div()
                 .h(usage_bar_h())

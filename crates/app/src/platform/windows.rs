@@ -1776,9 +1776,13 @@ impl Shell for WinShell {
         update_pinned_shortcuts()
     }
 
-    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+    fn net_connect(
+        &self,
+        request: &crate::shell::NetConnect,
+    ) -> Result<Option<PathBuf>, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
-        Ok(crate::platform::windows::net::connect(request)?)
+        crate::platform::windows::net::connect(request)?;
+        Ok(None)
     }
 
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {

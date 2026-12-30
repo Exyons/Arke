@@ -73,6 +73,12 @@ pub(crate) enum NoBinWhy {
     TooBig,
 }
 
+pub(super) struct RecycleAsk {
+    pub(super) paths: Vec<PathBuf>,
+    pub(super) why: NoBinWhy,
+    pub(super) follow: OpFollowUp,
+}
+
 pub(crate) struct Confirm {
     title: SharedString,
     body: SharedString,
@@ -219,17 +225,15 @@ impl Explorer {
         );
     }
 
-    /// Asks about the items a recycle kept back as too big for the Recycle Bin (`too_big_ask`):
-    /// Delete removes exactly those, permanently; Cancel leaves them. Called during render, since
-    /// the dialog takes focus, and only once no other dialog is open.
-    pub(super) fn poll_too_big_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks about items kept back by the Recycle Bin once no other confirmation is open.
+    pub(super) fn poll_recycle_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.confirm_dialog.is_open() {
             return;
         }
-        let Some((purge, follow)) = self.too_big_ask.take() else {
+        let Some(ask) = self.recycle_asks.pop_front() else {
             return;
         };
-        self.ask_no_recycle_bin(Vec::new(), purge, NoBinWhy::TooBig, follow, window, cx);
+        self.ask_no_recycle_bin(Vec::new(), ask.paths, ask.why, ask.follow, window, cx);
     }
 
     /// Asks about the items copies and moves kept back because the destination can't keep some of

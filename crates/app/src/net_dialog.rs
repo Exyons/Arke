@@ -1,10 +1,9 @@
-//! Network location dialogs, drawn by Arke in place of the Windows credential prompt and Map
-//! Network Drive wizard.
+//! Network location dialogs for shared folders, SFTP and WebDAV.
 //!
 //! Kinds:
 //! - **Sign in**: asks for credentials when `\\server\share` won't open.
-//! - **Add network location** (sidebar Network "+"): a shared folder with a drive letter (SMB),
-//!   or an SFTP or WebDAV server, saved to the sidebar.
+//! - **Add network location** (sidebar Network "+"): mount a shared folder (SMB), or add an SFTP
+//!   or WebDAV server. Windows assigns the shared folder a drive letter.
 //! - **Remote sign-in**: an SFTP or WebDAV location that needs a password, a key passphrase or
 //!   a host key confirmation.
 //!
@@ -59,8 +58,8 @@ pub(crate) enum NetDialogKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
-    /// Connected
-    Connected,
+    /// Connected, with a filesystem path when the system gives the caller a mount point.
+    Connected(Option<PathBuf>),
     /// Connected to an SFTP or WebDAV server, independently of whether its password was saved.
     RemoteConnected {
         place: RemotePlace,
@@ -129,7 +128,12 @@ impl NetDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let folder = cx.new(|cx| TextInput::new(r"\\server\share", cx));
+        let folder_hint = if cfg!(target_os = "linux") {
+            "smb://server/share"
+        } else {
+            r"\\server\share"
+        };
+        let folder = cx.new(|cx| TextInput::new(folder_hint, cx));
         let host = cx.new(|cx| TextInput::new(t!("net.host_hint").to_string(), cx));
         let port = cx.new(|cx| TextInput::new("22", cx));
         let path = cx.new(|cx| TextInput::new("/", cx));
@@ -151,7 +155,7 @@ impl NetDialog {
             .collect();
         let letter = match &kind {
             // Pick from the end (Z, Y, ...) like Windows does.
-            NetDialogKind::Map { letters } => letters.last().copied(),
+            NetDialogKind::Map { letters } if !cfg!(target_os = "linux") => letters.last().copied(),
             _ => None,
         };
         let mut protocol = Protocol::Smb;
@@ -288,13 +292,20 @@ impl NetDialog {
             NetDialogKind::Login { share } => Some(share.clone()),
             NetDialogKind::Map { .. } | NetDialogKind::RemoteLogin { .. } => {
                 let text = self.folder.read(cx).committed_text();
-                let text = text.trim().trim_matches('"').trim().replace('/', "\\");
-                // Needs both a host and a share name.
-                let mut parts = text
-                    .strip_prefix(r"\\")?
-                    .split('\\')
-                    .filter(|p| !p.is_empty());
-                (parts.next().is_some() && parts.next().is_some()).then(|| PathBuf::from(text))
+                #[cfg(target_os = "linux")]
+                {
+                    arke_platform::linux::net::smb_uri(text.trim())
+                        .map(|_| PathBuf::from(text.trim()))
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let text = text.trim().trim_matches('"').trim().replace('/', "\\");
+                    let mut parts = text
+                        .strip_prefix(r"\\")?
+                        .split('\\')
+                        .filter(|p| !p.is_empty());
+                    (parts.next().is_some() && parts.next().is_some()).then(|| PathBuf::from(text))
+                }
             }
         }
     }
@@ -370,13 +381,21 @@ impl NetDialog {
             return;
         }
         let Some(share) = self.target(cx) else {
-            self.error = Some(t!("net.need_folder").into_owned().into());
+            let message = if cfg!(target_os = "linux") {
+                t!("net.smb_need_folder")
+            } else {
+                t!("net.need_folder")
+            };
+            self.error = Some(message.into_owned().into());
             cx.notify();
             return;
         };
         let user = self.user.read(cx).committed_text().trim().to_owned();
         let password = self.password.read(cx).text().to_owned();
-        if matches!(self.kind, NetDialogKind::Login { .. }) && user.is_empty() {
+        if user.is_empty()
+            && (matches!(self.kind, NetDialogKind::Login { .. })
+                || (cfg!(target_os = "linux") && !password.is_empty()))
+        {
             self.error = Some(t!("net.need_user").into_owned().into());
             cx.notify();
             return;
@@ -384,7 +403,7 @@ impl NetDialog {
         let request = NetConnect {
             share,
             drive: self.letter,
-            // No user name means the current Windows identity.
+            // With no credentials the platform uses its default identity or guest access.
             credentials: (!user.is_empty()).then_some((user, password)),
             remember: cfg!(windows) && self.remember,
         };
@@ -403,10 +422,13 @@ impl NetDialog {
                 Err(_) => Err(String::new()),
             };
             let _ = this.update(cx, |this, cx| {
+                if this.leaving {
+                    return;
+                }
                 this.busy = false;
                 this.clear_password(cx);
                 match result {
-                    Ok(()) => cx.emit(NetDialogEvent::Connected),
+                    Ok(path) => cx.emit(NetDialogEvent::Connected(path)),
                     Err(why) => {
                         this.error = Some(
                             if why.is_empty() {
@@ -763,7 +785,11 @@ impl NetDialog {
             ),
             NetDialogKind::Map { .. } => (
                 t!("net.add_title").into_owned(),
-                t!("net.map_intro").into_owned(),
+                if cfg!(target_os = "linux") {
+                    t!("net.smb_intro").into_owned()
+                } else {
+                    t!("net.map_intro").into_owned()
+                },
                 t!("net.map_ok").into_owned(),
             ),
         }
@@ -804,8 +830,10 @@ impl NetDialog {
             .when(is_map, |d| {
                 d.child(label(t!("net.folder").into_owned()))
                     .child(field(&self.folder, window, cx))
-                    .child(label(t!("net.letter").into_owned()))
-                    .child(div().flex().flex_wrap().gap(theme::s_4()).children(
+            })
+            .when(is_map && !cfg!(target_os = "linux"), |d| {
+                d.child(label(t!("net.letter").into_owned())).child(
+                    div().flex().flex_wrap().gap(theme::s_4()).children(
                         letters.into_iter().enumerate().map(|(ix, letter)| {
                             chip(
                                 ("net-letter", ix),
@@ -820,9 +848,10 @@ impl NetDialog {
                                 },
                             ))
                         }),
-                    ))
+                    ),
+                )
             })
-            .child(label(if is_map {
+            .child(label(if is_map && !cfg!(target_os = "linux") {
                 t!("net.user_optional").into_owned()
             } else {
                 t!("net.user").into_owned()

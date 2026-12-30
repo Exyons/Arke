@@ -30,6 +30,45 @@ impl SessionSave {
 }
 
 impl Workspace {
+    pub(crate) fn request_window_close(window: &mut Window, cx: &mut App) {
+        Self::save_closing_workspace(window, cx);
+        window.remove_window();
+    }
+
+    pub(super) fn save_closing_workspace(window: &mut Window, cx: &mut App) {
+        if let Some(workspace) = window.root::<Self>().flatten() {
+            workspace.update(cx, |this, cx| this.save_tabs_before_close(window, cx));
+        }
+    }
+
+    pub(super) fn close_window(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_tabs_before_close(window, cx);
+        window.remove_window();
+    }
+
+    fn save_tabs_before_close(&self, window: &Window, cx: &mut Context<Self>) {
+        let snapshot = self.session_snapshot(cx);
+        if snapshot.tabs.is_empty() {
+            return;
+        }
+        crate::session::keep_tabs_on_close(
+            window.window_handle().window_id(),
+            snapshot,
+            window_place(window),
+            cx,
+        );
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            if store.settings.start_location != crate::settings::StartLocation::LastSession {
+                store.update(
+                    |settings| {
+                        settings.start_location = crate::settings::StartLocation::LastSession
+                    },
+                    cx,
+                );
+            }
+        });
+    }
+
     /// The Settings or Recycle Bin page tab `ix` shows, which it comes back as (#598).
     pub(super) fn tab_page(&self, ix: usize) -> Option<crate::settings::SessionPage> {
         use crate::settings::SessionPage;

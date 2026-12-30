@@ -2,6 +2,38 @@
 
 use super::*;
 
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn added_smb_folders_open_separate_tabs_with_short_titles(cx: &mut TestAppContext) {
+    use crate::net_dialog::{NetDialogEvent, NetDialogKind};
+
+    let fs = FakeFs::new();
+    let media = "/run/user/1000/gvfs/smb-share:server=nas,share=media,user=bob";
+    let work = "/run/user/1000/gvfs/smb-share:server=nas,share=work,user=bob";
+    for folder in ["/home/test", media, work] {
+        fs.insert_dir(folder, vec![file("sample.txt", 1)]);
+    }
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), "/home/test");
+    for folder in [media, work, media] {
+        cx.update(|window, cx| {
+            ws.update(cx, |ws, cx| {
+                ws.open_net_dialog(NetDialogKind::Map { letters: vec![] }, None, window, cx);
+            });
+        });
+        let dialog = ws.update(cx, |ws, _| ws.net_dialog_for_test()).unwrap();
+        dialog.update(cx, |_, cx| {
+            cx.emit(NetDialogEvent::Connected(Some(folder.into())))
+        });
+        cx.run_until_parked();
+        let active = ws.update(cx, |ws, _| ws.active_view().clone());
+        wait_until(cx, &active, "open the connected folder", loaded(folder));
+    }
+    assert_eq!(
+        ws.update(cx, |ws, cx| ws.tab_titles_for_test(cx)),
+        ["test", "media", "work"]
+    );
+}
+
 /// Map network drive: Arke's dialog collects folder, letter and credentials and connects in the
 /// background. Failures show in the dialog for editing; it closes only on success. The password
 /// never appears in debug output.
@@ -75,8 +107,12 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
     assert_eq!(last.share, PathBuf::from(r"\\nas\media"));
     assert_eq!(
         last.drive,
-        Some('Z'),
-        "should default to the last drive letter"
+        if cfg!(target_os = "linux") {
+            None
+        } else {
+            Some('Z')
+        },
+        "only drive-letter platforms should default to the last drive letter"
     );
     assert_eq!(
         last.credentials,

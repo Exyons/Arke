@@ -7,11 +7,16 @@ a normal launch exits with a diagnostic.
 
 ## Build, run and package
 
+On Arch Linux or CachyOS x86-64, download the native package and checksum from
+the [latest release](https://github.com/Exyons/Arke/releases/latest). Follow the
+[Arch installation steps](../README.md#install-on-arch-linux-or-cachyos) to
+install it with pacman.
+
 From a checkout containing the Linux port, with rustup and a C toolchain installed:
 
 ```sh
 # Ubuntu/Debian build libraries, graphics driver and the whole-computer search provider
-sudo apt-get install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+sudo apt-get install build-essential pkg-config libglib2.0-dev libxkbcommon-dev libxkbcommon-x11-dev \
     libwayland-dev libfontconfig1-dev libfreetype6-dev libx11-xcb-dev libxext-dev \
     libx11-dev libgl1-mesa-dev libegl-mesa0 libvulkan-dev mesa-vulkan-drivers plocate
 rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy
@@ -34,8 +39,8 @@ the tarball runs unpacked, the `.deb` installs `/usr/bin/arke`, and the AppImage
 see the [packaged README](../installer/linux/README.md) for runtime libraries. To build using
 local libraries instead of the baseline, set `CARGO_TARGET_DIR="$PWD/target"` and run
 `installer/linux/build.sh --local`. The result then requires the builder's library versions.
-[Arch recipes](../installer/arch/README.md) build `arke` from source and repackage the tarball as
-`arke-bin`, the AUR packages, each pinned to the commit of a release tag.
+The [Arch recipe](../installer/arch/README.md) builds `arke` from the source of
+its Linux release tag.
 
 ## Everyday use
 
@@ -46,6 +51,11 @@ local libraries instead of the baseline, set `CARGO_TARGET_DIR="$PWD/target"` an
   Pins and desktop bookmarks, the interface font and the Linux setup preset follow desktop
   conventions. There is no second key scheme.
   [See Chinese input in the address bar on Wayland.](../.github/assets/linux-fcitx5.png)
+- **SMB.** In **Add network location → Shared folder**, enter `smb://server/share` or a
+  Windows UNC path. Arke opens the share after GVfs mounts it. Install `gvfs-smb` on Arch
+  or `gvfs-backends` and `gvfs-fuse` on Debian and Ubuntu. GVfs owns the session mount.
+  Mounted shares have their own Network rows. Arke shows each share's used and free space
+  when available, and hovering shows its total capacity.
 - **SFTP.** Enter `sftp://user@host:2222/folder` in the address bar. If authentication is
   needed, Arke opens the sign-in dialog for that folder. Check the SSH fingerprint before
   trusting a new or changed host key. Passwords and key passphrases stay in memory unless you
@@ -88,6 +98,14 @@ local libraries instead of the baseline, set `CARGO_TARGET_DIR="$PWD/target"` an
   The **Open folders in Arke** switch changes the user's MIME defaults, retaining alternatives.
 
 ## Session integration
+
+Closing a window saves its open tabs and the selected tab. Start `arke` without a
+folder argument to restore the saved session. For niri, add this binding inside
+your existing `binds` block or edit the entry for **Super+E**.
+
+```kdl
+Super+E { spawn "arke"; }
+```
 
 `arke --resident [folder]` claims `org.arke.Arke` on the session bus. A normal subsequent
 launch hands its request to that process. Plain `arke` does **not** create a resident;

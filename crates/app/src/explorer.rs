@@ -925,11 +925,10 @@ pub(crate) struct Explorer {
     pub(crate) renders: u64,
     /// The confirmation dialog, open or fading out (`confirm.rs` keeps it).
     pub(crate) confirm_dialog: confirm::ConfirmDialog,
-    /// Items a recycle left because they are too big for the Recycle Bin, waiting to be asked
-    /// about (the dialog needs a Window; asked during render, once no other dialog is open).
-    pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp)>,
+    /// Items left by recycling that need confirmation before permanent deletion.
+    recycle_asks: std::collections::VecDeque<confirm::RecycleAsk>,
     /// Items copies and moves kept back because the destination can't keep some of their
-    /// properties, waiting to be asked about, one operation at a time (asked like `too_big_ask`).
+    /// properties, waiting to be asked about, one operation at a time (like recycle failures).
     pub(crate) properties_ask: Vec<ops::PropertiesAsk>,
     /// Subfolder sizes, computed in the background.
     folder_sizes: sizes::FolderSizes,
@@ -1234,7 +1233,7 @@ impl Explorer {
             #[cfg(test)]
             renders: 0,
             confirm_dialog: confirm::ConfirmDialog::new(),
-            too_big_ask: None,
+            recycle_asks: std::collections::VecDeque::new(),
             properties_ask: Vec::new(),
             folder_sizes: sizes::FolderSizes::default(),
             sel_totals: selection_totals::TotalsCache::default(),
@@ -1712,11 +1711,9 @@ impl Explorer {
             || self.cloud.detected(path)
     }
 
-    /// Refreshes sidebar disk capacity (after delete or copy, on returning to Arke, after emptying
-    /// the
-    /// recycle bin). Only drives with capacity bars (local fixed and removable); never network
-    /// drives.
+    /// Refreshes sidebar drive capacity after file operations and on returning to Arke.
     pub(crate) fn refresh_disk_space(&self) {
+        let here = self.current_path();
         let roots: Vec<PathBuf> = self
             .places
             .iter()
@@ -1724,9 +1721,12 @@ impl Explorer {
                 matches!(
                     p.kind,
                     crate::shell::PlaceKind::Drive {
-                        remote: false,
+                        remote,
                         space: Some(_)
                     }
+                    if !remote
+                        || (cfg!(target_os = "linux")
+                            && here.is_some_and(|path| path.starts_with(&p.path)))
                 )
             })
             .map(|p| p.path.clone())
@@ -4304,6 +4304,10 @@ pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
 /// Tab title for a path: its last component, the share name of a UNC root
 /// (`\\wsl.localhost\Ubuntu` -> `Ubuntu`), or the whole path for drive roots.
 fn tab_title_for(path: &Path) -> String {
+    #[cfg(target_os = "linux")]
+    if let Some(name) = arke_platform::linux::net::smb_mount_name(path) {
+        return name;
+    }
     if let Some(name) = path.file_name() {
         return name.to_string_lossy().into_owned();
     }

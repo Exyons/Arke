@@ -30,7 +30,7 @@ under `~/.cache/arke/`. The whole-computer search database belongs to `plocate`.
 - glibc 2.35 or newer (the binary was built on Ubuntu 22.04; its newest symbol is from 2.35):
   Ubuntu 22.04 and later, Debian 12 and later, Fedora 37 and later, Arch, openSUSE Leap 16 and
   Tumbleweed. Not Ubuntu 20.04 or Debian 11.
-- Libraries: `libxkbcommon`, `libxkbcommon-x11`, `libxcb`, `libbsd` (every desktop has them);
+- Libraries: GLib/GIO, `libxkbcommon`, `libxkbcommon-x11`, `libxcb`, and `libbsd`;
   loaded when in use, so not listed by `ldd`: `libwayland-client` (Wayland), `libvulkan` with a
   Vulkan driver (`mesa-vulkan-drivers`, or the proprietary driver's) or, failing that, EGL with
   a GL driver, and `libxkbcommon-x11` and `libxcb` again for X11.
@@ -43,6 +43,7 @@ under `~/.cache/arke/`. The whole-computer search database belongs to `plocate`.
   media file uses your desktop player and does not require it.
 - Optional: a desktop Secret Service (such as GNOME Keyring) to save SFTP passwords or key
   passphrases across restarts. Without one, signing in still works for the current session.
+- Optional: the GVfs SMB backend and FUSE integration for connecting to SMB shares.
 - Wayland sessions: a compositor with `xdg-shell` and `text-input-v3` (GNOME, KDE Plasma,
   Hyprland, Sway and others are fine). The first window's position is the compositor's.
 - X11 sessions: any X server, including Xwayland (`WAYLAND_DISPLAY` unset).

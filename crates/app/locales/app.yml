@@ -5234,6 +5234,30 @@ net.map_intro:
   es: Asigne una letra de unidad a una carpeta compartida
   pt-BR: Dê a uma pasta compartilhada sua própria letra de unidade
   ja: 共有フォルダーに専用のドライブ文字を割り当てます
+net.smb_intro:
+  en: Connect to an SMB shared folder
+  zh-TW: 連線到 SMB 共用資料夾
+  zh-CN: 连接到 SMB 共享文件夹
+  de: Mit einem freigegebenen SMB-Ordner verbinden
+  es: Conectarse a una carpeta compartida por SMB
+  pt-BR: Conectar a uma pasta compartilhada por SMB
+  ja: SMB 共有フォルダーに接続
+net.smb_need_folder:
+  en: Enter a share such as smb://server/share
+  zh-TW: 請輸入共用資料夾，例如 smb://server/share
+  zh-CN: 请输入共享文件夹，例如 smb://server/share
+  de: Geben Sie eine Freigabe wie smb://server/share ein
+  es: Introduzca una carpeta compartida como smb://server/share
+  pt-BR: Insira um compartilhamento como smb://server/share
+  ja: smb://server/share のように共有フォルダーを入力してください
+net.smb_backend_missing:
+  en: Install the GVfs SMB backend to connect to shared folders
+  zh-TW: 安裝 GVfs 的 SMB 後端以連線到共用資料夾
+  zh-CN: 安装 GVfs 的 SMB 后端以连接到共享文件夹
+  de: Installieren Sie das SMB-Backend von GVfs, um Freigaben zu verbinden
+  es: Instale el componente SMB de GVfs para conectarse a carpetas compartidas
+  pt-BR: Instale o componente SMB do GVfs para conectar a pastas compartilhadas
+  ja: 共有フォルダーに接続するには GVfs の SMB バックエンドをインストールしてください
 net.map_ok:
   en: Connect
   zh-TW: 連線
@@ -7628,6 +7652,22 @@ sidebar.close_tab:
   es: Cerrar pestaña
   pt-BR: Fechar guia
   ja: タブを閉じる
+sidebar.space_used:
+  en: "%{used} used"
+  zh-TW: "已使用 %{used}"
+  zh-CN: "已用 %{used}"
+  de: "%{used} belegt"
+  es: "%{used} usados"
+  pt-BR: "%{used} usados"
+  ja: "%{used} 使用"
+sidebar.space_free:
+  en: "%{free} free"
+  zh-TW: "剩餘 %{free}"
+  zh-CN: "%{free} 可用"
+  de: "%{free} frei"
+  es: "%{free} libres"
+  pt-BR: "%{free} livres"
+  ja: "%{free} 空き"
 sidebar.scroll_tabs_left:
   en: Scroll tabs left
   zh-TW: 向左捲動分頁

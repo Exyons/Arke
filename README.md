@@ -2,23 +2,44 @@
 
 <h1 align="center">Arke</h1>
 
-**Linux fork:** Linux development happens on `main`. [Download a Linux build](https://github.com/abelxiaoxing/Arke/releases) or [build and run it yourself](docs/linux.md). The Windows downloads below are from upstream.
-
-<p align="center"><b>A file explorer for Windows that never freezes.</b><br>
-GPU-rendered, written in Rust, one small exe.</p>
+<p align="center"><b>A GPU-rendered file manager for Arch Linux and CachyOS.</b><br>
+Written in Rust. Runs on Wayland and X11.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=download" alt="Latest release"></a>
-  <a href="https://github.com/Koimsurai/Arke/actions/workflows/ci.yml"><img src="https://github.com/Koimsurai/Arke/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 and 11">
+  <a href="https://github.com/Exyons/Arke/releases/latest"><img src="https://img.shields.io/github/v/release/Exyons/Arke?label=Arch%20release" alt="Latest Arch Linux release"></a>
+  <a href="https://github.com/Exyons/Arke/releases/latest"><img src="https://img.shields.io/badge/Arch%20Linux-x86__64-1793d1" alt="Arch Linux x86-64"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
+## Install on Arch Linux or CachyOS
+
+Download the `x86_64.pkg.tar.zst` package and `SHA256SUMS` from the [latest release](https://github.com/Exyons/Arke/releases/latest). Run these commands from the download directory.
+
+```sh
+sha256sum -c SHA256SUMS
+sudo pacman -U ./arke-0.11.0-4-x86_64.pkg.tar.zst
+```
+
+Launch **Arke** from your application menu or run `arke`. Arke saves your open
+tabs when you close a window and restores them when you launch it again. In niri,
+you can bind **Super+E** to `spawn "arke"` to reopen that session.
+
+Install `gvfs-smb` for shared folders. In Arke, open **Network → Add network
+location** and enter an `smb://server/share` address or a Windows UNC path. Shares
+appear separately under **Network** with used and free space when the server reports it.
+
+See the [Linux guide](docs/linux.md) for desktop setup and [Arch packaging](installer/arch/README.md)
+for building from source. This fork follows the [community Linux port](https://github.com/abelxiaoxing/Arke).
+Windows builds and the original project are available from [upstream Arke](https://github.com/Koimsurai/Arke).
+
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
-<p align="center"><img src=".github/assets/preview.png" alt="Arke showing a folder with the preview pane open"></p>
+<p align="center"><img src=".github/assets/linux-permissions.png" alt="Arke on Linux showing files sorted by Unix permissions"></p>
 
-## Why Arke
+## Upstream features
+
+The sections below describe the original project, including Windows-specific features.
+The [Linux guide](docs/linux.md) covers the features available in this port.
 
 **It stays responsive.** Listing, sorting, thumbnails, folder sizes, search and file operations
 all run off the UI thread. An unreachable network share or a folder with 100,000 files doesn't
@@ -224,7 +245,7 @@ Run `arke --bench index` to measure the index on your machine.
 
 </details>
 
-## Install
+## Install on Windows
 
 Download from [Releases](https://github.com/Koimsurai/Arke/releases). Both downloads are the same
 Arke, with the same features and updates, and both keep settings in `%APPDATA%\Arke`:

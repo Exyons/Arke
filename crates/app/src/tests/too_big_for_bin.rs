@@ -3,13 +3,17 @@
 
 use super::*;
 
-const DIR: &str = r"C:\tb";
+const DIR: &str = if cfg!(target_os = "linux") {
+    "/tb"
+} else {
+    r"C:\tb"
+};
 
 fn big() -> PathBuf {
-    PathBuf::from(r"C:\tb\big.iso")
+    Path::new(DIR).join("big.iso")
 }
 
-/// Lists `C:\tb` (`a.txt`, `big.iso`, `locked.docx`) and recycles all of it; `big.iso` is too big
+/// Lists the test folder (`a.txt`, `big.iso`, `locked.docx`) and recycles all of it; `big.iso` is too big
 /// for the Recycle Bin. Returns once the recycle is over, `left` is what is still listed, and Arke
 /// asks.
 fn recycle_all<'a>(
@@ -50,6 +54,43 @@ fn purge_big() -> FileOp {
         paths: vec![big()],
         recycle: false,
     }
+}
+
+#[gpui::test]
+fn a_trash_that_becomes_unavailable_asks_before_permanent_deletion(cx: &mut TestAppContext) {
+    let folder = if cfg!(target_os = "linux") {
+        "/share"
+    } else {
+        r"C:\share"
+    };
+    let path = Path::new(folder).join("file.txt");
+    let fs = FakeFs::new();
+    fs.insert_dir(folder, vec![file("file.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .fail_delete
+        .lock()
+        .push((path, FailReason::NoRecycleBin, Vec::new()));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), folder);
+    wait_until(cx, &view, "load", loaded(folder));
+
+    cx.simulate_keystrokes("ctrl-a delete");
+    wait_until(cx, &view, "recycle attempted", |view| {
+        view.running.count() == 0 && (view.confirm_title().is_some() || view.error.is_some())
+    });
+    view.update(cx, |view, _| {
+        assert!(
+            view.confirm_body().is_some_and(|body| {
+                body.contains(&*t!("confirm.no_bin_one", name = "file.txt"))
+            })
+        );
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(matches!(
+        shell.ops().as_slice(),
+        [FileOp::Delete { recycle: true, .. }]
+    ));
 }
 
 /// The rest goes to the Recycle Bin right away; the big item stays, and instead of an error
@@ -95,7 +136,6 @@ fn cancelling_the_too_big_question_keeps_the_item(cx: &mut TestAppContext) {
     assert_eq!(shell.ops().len(), 1, "nothing else runs");
     view.update(cx, |v, _| {
         assert_eq!(v.confirm_title(), None);
-        assert!(v.too_big_ask.is_none(), "not asked again");
         assert_eq!(names(v), ["big.iso"]);
         assert_eq!(v.error, None);
     });
@@ -106,7 +146,7 @@ fn cancelling_the_too_big_question_keeps_the_item(cx: &mut TestAppContext) {
 #[gpui::test]
 fn too_big_and_in_use_ask_for_one_and_report_the_other(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
-    let locked = PathBuf::from(r"C:\tb\locked.docx");
+    let locked = Path::new(DIR).join("locked.docx");
     shell
         .fail_delete
         .lock()

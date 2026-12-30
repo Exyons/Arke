@@ -749,6 +749,13 @@ fn failures(failed: Vec<Failure>) -> Vec<ItemFailure> {
 }
 
 fn reason_of(error: &io::Error) -> FailReason {
+    if error
+        .get_ref()
+        .and_then(|e| e.downcast_ref::<trash::NoTrash>())
+        == Some(&trash::NoTrash::ReadOnly)
+    {
+        return FailReason::NoRecycleBin;
+    }
     match error.kind() {
         io::ErrorKind::AlreadyExists => FailReason::NameTaken,
         io::ErrorKind::PermissionDenied => FailReason::AccessDenied,
@@ -762,6 +769,14 @@ fn reason_of(error: &io::Error) -> FailReason {
 mod tests {
     use super::*;
     use crate::shell::RecycledItem;
+
+    #[test]
+    fn trash_unavailable_is_distinct_from_permission_denied() {
+        let unavailable = io::Error::new(io::ErrorKind::PermissionDenied, trash::NoTrash::ReadOnly);
+        assert_eq!(reason_of(&unavailable), FailReason::NoRecycleBin);
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert_eq!(reason_of(&denied), FailReason::AccessDenied);
+    }
 
     struct Tmp(PathBuf);
     impl Tmp {

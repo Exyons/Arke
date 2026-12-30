@@ -116,9 +116,17 @@ impl Mount {
     /// Whether it is a FUSE file system a program mounted for itself ([`PROGRAM_FUSE`]) or GVfs's
     /// own root folder, whose subfolders are the shares ([`Mount::share`]).
     fn a_programs_own(&self) -> bool {
-        self.kind.starts_with(PROGRAM_FUSE) && !self.is_network()
-            || (self.kind == "fuse.gvfsd-fuse"
-                && self.point.file_name().is_some_and(|name| name == "gvfs"))
+        self.kind.starts_with(PROGRAM_FUSE) && !self.is_network() || self.is_gvfs_root()
+    }
+
+    /// GVfs exposes its individual shares as folders inside one FUSE mount.
+    pub fn is_gvfs_root(&self) -> bool {
+        self.kind == "fuse.gvfsd-fuse"
+            && self
+                .point
+                .file_name()
+                .is_some_and(|name| name == "gvfs" || name == ".gvfs")
+            && !self.hidden()
     }
 
     /// Whether it is mounted where only the program that made it looks: a folder whose name

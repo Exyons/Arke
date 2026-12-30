@@ -4,9 +4,9 @@ Section: utils
 Priority: optional
 Maintainer: Koimsurai <koimsurai@users.noreply.github.com>
 Architecture: amd64
-Depends: libxkbcommon0, libxkbcommon-x11-0, libxcb-xkb1, libxcb1, libxau6, libxdmcp6, libbsd0, libmd0, libvulkan1, plocate
+Depends: libglib2.0-0t64 | libglib2.0-0, libxkbcommon0, libxkbcommon-x11-0, libxcb-xkb1, libxcb1, libxau6, libxdmcp6, libbsd0, libmd0, libvulkan1, plocate
 Recommends: xdg-desktop-portal, fonts-noto-cjk | fonts-noto-cjk-extra
-Suggests: mesa-vulkan-drivers, fcitx5, ffmpeg
+Suggests: mesa-vulkan-drivers, fcitx5, ffmpeg, gvfs-backends, gvfs-fuse
 Installed-Size: @@SIZE@@
 Homepage: https://github.com/Koimsurai/Arke
 Description: A fast file explorer

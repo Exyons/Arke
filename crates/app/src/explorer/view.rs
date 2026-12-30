@@ -3182,16 +3182,19 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
     let maximized = window.is_maximized();
     let gap = theme::s_2();
     let button = |id: &'static str, icon: Icon, area: WindowControlArea, close: bool| {
+        // Linux does not use GPUI's native caption hit tests.
+        let close_on_click = cfg!(target_os = "linux") && close;
         div()
             .id(id)
+            .debug_selector(|| id.to_owned())
             .a11y_button(match area {
                 WindowControlArea::Min => t!("window.minimize"),
                 WindowControlArea::Max if maximized => t!("window.restore"),
                 WindowControlArea::Max => t!("window.maximize"),
                 _ => t!("window.close"),
             })
-            // The system handles the mouse here; a screen reader's Enter comes this way (#322).
-            .a11y_on_click(move |window, _| match area {
+            // A screen reader's Enter comes this way (#322).
+            .a11y_on_click(move |window, cx| match area {
                 WindowControlArea::Min => window.minimize_window(),
                 WindowControlArea::Max if maximized => {
                     if let Some(hwnd) = super::Explorer::owner_from(window) {
@@ -3199,7 +3202,7 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
                     }
                 }
                 WindowControlArea::Max => window.zoom_window(),
-                _ => window.remove_window(),
+                _ => crate::workspace::Workspace::request_window_close(window, cx),
             })
             .group(id)
             .size(theme::h_ctl())
@@ -3208,15 +3211,20 @@ pub(super) fn caption_group(window: &Window) -> gpui::Div {
             .items_center()
             .justify_center()
             .rounded(theme::r_8())
-            .window_control_area(area)
+            .when(close_on_click, |d| {
+                d.on_click(|_, window, cx| crate::workspace::Workspace::request_window_close(window, cx))
+            })
+            .when(!close_on_click, |d| {
+                d.window_control_area(area)
+                    .child(crate::caption::edge_hit(area, close, gap))
+            })
             .when(!close, |d| d.hover(|s| s.bg(theme::wash_strong())))
             .when(close, |d| d.hover(|s| s.bg(theme::danger())))
-            .child(crate::caption::edge_hit(area, close, gap))
             .child(
                 svg()
                     .path(icon.path())
                     .size(theme::icon())
-                    .text_color(if close && crate::caption::close_edge_hovered() {
+                    .text_color(if close && !close_on_click && crate::caption::close_edge_hovered() {
                         theme::on_signal()
                     } else {
                         theme::text_muted()
@@ -3779,7 +3787,7 @@ impl Explorer {
         self.measured.header_x.set(None);
         self.poll_pending_create(cx);
         self.poll_pending_rename(window, cx);
-        self.poll_too_big_ask(window, cx);
+        self.poll_recycle_ask(window, cx);
         self.poll_properties_ask(window, cx);
         self.poll_conflict_ask(window, cx);
         self.schedule_notice_dismiss(cx);
