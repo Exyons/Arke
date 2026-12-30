@@ -1,0 +1,37 @@
+Let popup options say how much of the surface is a shadow around the visible panel.
+
+diff --git a/src/platform/popup.rs b/src/platform/popup.rs
+index a1f8d7ea0d572f2cca45828a7da2e7613b8c7e5c..826f537c111c144667ad84d4a91fa5dd4e2fc587 100644
+--- a/src/platform/popup.rs
++++ b/src/platform/popup.rs
+@@ -1,7 +1,7 @@
+ use bitflags::bitflags;
+ use thiserror::Error;
+ 
+-use crate::{AnyWindowHandle, Bounds, Pixels, Point};
++use crate::{AnyWindowHandle, Bounds, Pixels, Point, Size};
+ 
+ /// Options for a parent-anchored popup window such as a menu, dropdown, context menu or tooltip.
+ ///
+@@ -10,8 +10,8 @@ use crate::{AnyWindowHandle, Bounds, Pixels, Point};
+ /// systems where the compositor owns window placement (Wayland) and on platforms with absolute
+ /// coordinates.
+ ///
+-/// The popup's size comes from [`WindowOptions::window_bounds`](crate::WindowOptions), whose
+-/// origin is ignored. All coordinates are in logical pixels.
++/// The popup's surface size comes from [`WindowOptions::window_bounds`](crate::WindowOptions),
++/// whose origin is ignored. All coordinates are in logical pixels.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct PopupOptions {
+     /// The window the popup is anchored to.
+@@ -36,6 +36,10 @@ pub struct PopupOptions {
+     /// An additional offset applied to the popup after anchoring.
+     pub offset: Point<Pixels>,
+ 
++    /// Wayland-only space outside the popup's visible bounds, such as its shadow.
++    /// The width applies to each horizontal edge and the height to each vertical edge.
++    pub surface_padding: Size<Pixels>,
++
+     /// Whether the popup should take an explicit input grab.
+     ///
+     /// Grabbing popups behave like menus: they take keyboard focus and are dismissed when the

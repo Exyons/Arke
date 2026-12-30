@@ -1,0 +1,308 @@
+Show a popup only once the compositor has placed it at its measured size, and keep its shadow outside the window geometry so that the panel meets its anchor.
+
+diff --git a/src/linux/wayland/window.rs b/src/linux/wayland/window.rs
+index 1f7d22d9a89fd1b8d13e85a485e7422ea36f10e2..9d66398b84429ceba83803e4b88e56d36ec96be8 100644
+--- a/src/linux/wayland/window.rs
++++ b/src/linux/wayland/window.rs
+@@ -247,11 +247,19 @@ impl WaylandSurfaceState {
+             // clicks in its own window.
+             parent.add_child(surface.id(), false);
+ 
++            let presentation =
++                if !params.show && xdg_popup.version() >= xdg_popup::REQ_REPOSITION_SINCE {
++                    PopupPresentation::Measuring
++                } else {
++                    PopupPresentation::Visible
++                };
+             return Ok(WaylandSurfaceState::Popup(WaylandPopupSurfaceState {
+                 xdg_surface,
+                 xdg_popup,
+                 options: options.clone(),
+                 next_reposition_token: Cell::new(0),
++                pending_size: Cell::new(None),
++                presentation,
+             }));
+         }
+ 
+@@ -322,6 +330,57 @@ pub struct WaylandPopupSurfaceState {
+     // Kept so the popup can be re-anchored via `xdg_popup.reposition` when resized.
+     options: PopupOptions,
+     next_reposition_token: Cell<u32>,
++    /// A size measured before the compositor received the popup's first buffer.
++    pending_size: Cell<Option<Size<Pixels>>>,
++    presentation: PopupPresentation,
++}
++
++#[derive(PartialEq, Eq)]
++enum PopupPresentation {
++    Measuring,
++    AwaitingConfigure,
++    Visible,
++}
++
++fn popup_geometry(surface_size: Size<Pixels>, padding: Size<Pixels>) -> Bounds<Pixels> {
++    Bounds::new(
++        Point::new(padding.width, padding.height),
++        size(
++            (surface_size.width - padding.width * 2.).max(px(1.)),
++            (surface_size.height - padding.height * 2.).max(px(1.)),
++        ),
++    )
++}
++
++#[cfg(test)]
++mod popup_geometry_tests {
++    use super::*;
++
++    #[test]
++    fn the_shadow_stays_outside_the_visible_geometry() {
++        assert_eq!(
++            popup_geometry(size(px(288.), px(399.)), size(px(24.), px(32.))),
++            Bounds::new(Point::new(px(24.), px(32.)), size(px(240.), px(335.)))
++        );
++    }
++
++    #[test]
++    fn a_popup_without_padding_uses_its_whole_surface() {
++        let surface = size(px(120.), px(80.));
++        assert_eq!(
++            popup_geometry(surface, Size::default()),
++            Bounds::new(Point::default(), surface)
++        );
++    }
++
++    // xdg_positioner.set_size and set_window_geometry reject sizes below one.
++    #[test]
++    fn a_surface_smaller_than_its_padding_keeps_a_valid_size() {
++        assert_eq!(
++            popup_geometry(size(px(10.), px(0.)), size(px(24.), px(32.))).size,
++            size(px(1.), px(1.))
++        );
++    }
+ }
+ 
+ fn build_popup_positioner(
+@@ -331,10 +390,11 @@ fn build_popup_positioner(
+     parent_geometry: Bounds<Pixels>,
+ ) -> xdg_positioner::XdgPositioner {
+     let positioner = globals.wm_base.create_positioner(&globals.qh, ());
+-    // A zero or negative size is a protocol error.
++    // xdg-shell places the visible geometry. The buffer also contains the popup's shadow.
++    let geometry = popup_geometry(size, options.surface_padding);
+     positioner.set_size(
+-        f32::from(size.width).max(1.0) as i32,
+-        f32::from(size.height).max(1.0) as i32,
++        f32::from(geometry.size.width) as i32,
++        f32::from(geometry.size.height) as i32,
+     );
+ 
+     // The protocol wants the anchor rect relative to the parent's window geometry, while
+@@ -443,8 +503,7 @@ impl WaylandSurfaceState {
+         }
+     }
+ 
+-    // Re-anchors a mapped popup at a new size via `xdg_popup.reposition`. Repositioning an
+-    // unmapped popup (before the first configure) is a protocol error.
++    // Re-anchors a mapped popup at a new size via `xdg_popup.reposition`.
+     fn reposition_popup(
+         &self,
+         globals: &Globals,
+@@ -555,6 +614,27 @@ pub struct WaylandWindowStatePtr {
+ }
+ 
+ impl WaylandWindowState {
++    fn window_geometry(&self) -> Bounds<Pixels> {
++        if let WaylandSurfaceState::Popup(popup) = &self.surface_state {
++            return popup_geometry(self.bounds.size, popup.options.surface_padding);
++        }
++        inset_by_tiling(
++            self.bounds.map_origin(|_| px(0.)),
++            self.inset(),
++            self.tiling,
++        )
++    }
++
++    fn reposition_popup(&self, size: Size<Pixels>) {
++        let parent_geometry = self
++            .parent
++            .as_ref()
++            .map(|parent| parent.window_geometry())
++            .unwrap_or_default();
++        self.surface_state
++            .reposition_popup(&self.globals, size, parent_geometry);
++    }
++
+     pub(crate) fn new(
+         handle: AnyWindowHandle,
+         surface: wl_surface::WlSurface,
+@@ -704,6 +784,10 @@ enum PresentationState {
+ }
+ 
+ impl PresentationState {
++    fn has_presented(self) -> bool {
++        matches!(self, Self::Presented | Self::RetryAfterPresent)
++    }
++
+     fn requires_presentation(self) -> bool {
+         matches!(
+             self,
+@@ -923,12 +1007,7 @@ impl WaylandWindowStatePtr {
+     /// This window's xdg window geometry in surface-local coordinates. Child popup anchor
+     /// rectangles are relative to it, while gpui coordinates are surface-local.
+     pub fn window_geometry(&self) -> Bounds<Pixels> {
+-        let state = self.state.borrow();
+-        inset_by_tiling(
+-            state.bounds.map_origin(|_| px(0.0)),
+-            state.inset(),
+-            state.tiling,
+-        )
++        self.state.borrow().window_geometry()
+     }
+ 
+     pub fn ptr_eq(&self, other: &Self) -> bool {
+@@ -1043,10 +1122,6 @@ impl WaylandWindowStatePtr {
+         }
+     }
+ 
+-    pub fn is_configured(&self) -> bool {
+-        self.frame_loop.get() != FrameLoop::Unconfigured
+-    }
+-
+     pub fn schedule_frame(&self) {
+         match self.frame_loop.get() {
+             FrameLoop::Parked => {
+@@ -1167,16 +1242,18 @@ impl WaylandWindowStatePtr {
+                     }
+                 }
+             }
+-            let state = self.state.borrow_mut();
++            let mut state = self.state.borrow_mut();
+             state.surface_state.ack_configure(serial);
++            if let WaylandSurfaceState::Popup(popup) = &mut state.surface_state
++                && popup.presentation == PopupPresentation::AwaitingConfigure
++            {
++                popup.presentation = PopupPresentation::Visible;
++            }
+ 
+-            let window_geometry = inset_by_tiling(
+-                state.bounds.map_origin(|_| px(0.0)),
+-                state.inset(),
+-                state.tiling,
+-            )
+-            .map(|v| f32::from(v) as i32)
+-            .map_size(|v| if v <= 0 { 1 } else { v });
++            let window_geometry = state
++                .window_geometry()
++                .map(|v| f32::from(v) as i32)
++                .map_size(|v| if v <= 0 { 1 } else { v });
+ 
+             state.surface_state.set_geometry(
+                 window_geometry.origin.x,
+@@ -1394,13 +1471,21 @@ impl WaylandWindowStatePtr {
+             // Only the size is needed, the position is the compositor's. The following
+             // xdg_surface.configure applies the change.
+             xdg_popup::Event::Configure { width, height, .. } => {
++                let mut state = self.state.borrow_mut();
++                let WaylandSurfaceState::Popup(popup) = &state.surface_state else {
++                    return false;
++                };
++                let padding = popup.options.surface_padding;
+                 let size = if width <= 0 || height <= 0 {
+                     None
+                 } else {
+-                    Some(size(px(width as f32), px(height as f32)))
++                    Some(size(
++                        px(width as f32) + padding.width * 2.,
++                        px(height as f32) + padding.height * 2.,
++                    ))
+                 };
+ 
+-                self.state.borrow_mut().in_progress_configure = Some(InProgressConfigure {
++                state.in_progress_configure = Some(InProgressConfigure {
+                     size,
+                     fullscreen: false,
+                     maximized: false,
+@@ -1412,8 +1497,15 @@ impl WaylandWindowStatePtr {
+                 false
+             }
+             xdg_popup::Event::PopupDone => true,
+-            // Precedes the reposition's Configure, which does the work. The token is not needed.
+-            xdg_popup::Event::Repositioned { .. } => false,
++            xdg_popup::Event::Repositioned { .. } => {
++                if let WaylandSurfaceState::Popup(popup) =
++                    &mut self.state.borrow_mut().surface_state
++                    && popup.presentation == PopupPresentation::Measuring
++                {
++                    popup.presentation = PopupPresentation::AwaitingConfigure;
++                }
++                false
++            }
+             _ => false,
+         }
+     }
+@@ -1786,19 +1878,14 @@ impl PlatformWindow for WaylandWindow {
+         let state = self.borrow();
+         let state_ptr = self.0.clone();
+ 
+-        // A popup's placement is the compositor's, so a resize re-runs the positioner and the
+-        // configure reply drives the buffer resize. Before the first configure the popup is
+-        // unmapped and cannot reposition, but the initial positioner already carries the size.
+-        if matches!(state.surface_state, WaylandSurfaceState::Popup(_)) {
+-            if self.0.is_configured() {
+-                let parent_geometry = state
+-                    .parent
+-                    .as_ref()
+-                    .map(|parent| parent.window_geometry())
+-                    .unwrap_or_default();
+-                state
+-                    .surface_state
+-                    .reposition_popup(&state.globals, size, parent_geometry);
++        // The compositor positions the popup again and its reply drives the buffer resize.
++        // A layout before the first buffer can measure the size, but the reposition must wait
++        // until the popup is mapped.
++        if let WaylandSurfaceState::Popup(popup) = &state.surface_state {
++            if state.presentation.has_presented() {
++                state.reposition_popup(size);
++            } else {
++                popup.pending_size.set(Some(size));
+             }
+             return;
+         }
+@@ -2082,15 +2169,35 @@ impl PlatformWindow for WaylandWindow {
+             let callback = state.surface.frame(&state.globals.qh, state.surface.id());
+             state.pending_frame_callback = Some(callback);
+         }
+-        if renderer.draw(scene) {
++        // Map a transparent buffer while the panel is measured. A mapped popup can be
++        // repositioned, but its content should only appear after the compositor places it
++        // at the measured size.
++        let blank;
++        let scene = if matches!(
++            &state.surface_state,
++            WaylandSurfaceState::Popup(popup) if popup.presentation != PopupPresentation::Visible
++        ) {
++            blank = Scene::default();
++            &blank
++        } else {
++            scene
++        };
++        let presented = renderer.draw(scene);
++        let needs_redraw = renderer.needs_redraw();
++        if presented {
+             state.presentation = PresentationState::Presented;
+             self.0.frame_loop.set(FrameLoop::AwaitingCallback);
++            if let WaylandSurfaceState::Popup(popup) = &state.surface_state
++                && let Some(size) = popup.pending_size.take()
++            {
++                state.reposition_popup(size);
++            }
+         } else {
+             state.presentation = state.presentation.failed();
+             self.0.frame_loop.set(FrameLoop::PresentationFailed);
+         }
+ 
+-        if renderer.needs_redraw() {
++        if needs_redraw {
+             state.redraw_requested = true;
+         }
+     }

@@ -384,6 +384,12 @@ Zed's Linux platform crate (Apache-2.0), with these changes for Linux desktop cl
   generation: focus loss isn't source cancellation, and an old cut cannot clear a new offer.
   File drags advertise the action the receiver can actually complete, with URI data belonging
   to the specific drag source. Text and primary selection keep their separate paths.
+- Popup placement (`src/linux/wayland/window.rs` `PopupPresentation`, `popup_geometry`,
+  `reposition_popup`): a popup opened hidden maps a transparent buffer while its content is
+  measured, and shows it once the compositor has placed it at that size. Upstream drew it at
+  its initial size first, so a menu jumped. `PopupOptions::surface_padding` (gpui-pre below)
+  is left out of the window geometry, so the compositor anchors the panel and not its shadow,
+  also where it flips the popup.
 
 Worth offering upstream (Zed has the same code).
 
@@ -430,6 +436,8 @@ Zed's GPUI (Apache-2.0), unchanged except for:
 - `src/platform.rs`, `src/app.rs`: optional Linux/FreeBSD `MimeClipboard` and a MIME byte entry
   for multiple representations of one clipboard item. Other platforms need no implementation.
   The app uses GPUI's existing external file drag payload API; it isn't a second drag loop.
+- `src/platform/popup.rs` `PopupOptions::surface_padding`: the room a popup's surface has around
+  its visible panel, for a shadow. Only gpui-pre-linux's Wayland windows read it (see above).
 
 - `Cargo.toml` `image` features: only `bmp`, `gif`, `jpeg`, `png`, `rayon`, `tiff` and `webp`.
   Upstream also enables `dds`, `exr`, `ff`, `hdr`, `ico`, `pnm`, `qoi` and `tga`, which compiled

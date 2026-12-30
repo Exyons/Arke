@@ -352,6 +352,37 @@ fn popup_geometry(surface_size: Size<Pixels>, padding: Size<Pixels>) -> Bounds<P
     )
 }
 
+#[cfg(test)]
+mod popup_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn the_shadow_stays_outside_the_visible_geometry() {
+        assert_eq!(
+            popup_geometry(size(px(288.), px(399.)), size(px(24.), px(32.))),
+            Bounds::new(Point::new(px(24.), px(32.)), size(px(240.), px(335.)))
+        );
+    }
+
+    #[test]
+    fn a_popup_without_padding_uses_its_whole_surface() {
+        let surface = size(px(120.), px(80.));
+        assert_eq!(
+            popup_geometry(surface, Size::default()),
+            Bounds::new(Point::default(), surface)
+        );
+    }
+
+    // xdg_positioner.set_size and set_window_geometry reject sizes below one.
+    #[test]
+    fn a_surface_smaller_than_its_padding_keeps_a_valid_size() {
+        assert_eq!(
+            popup_geometry(size(px(10.), px(0.)), size(px(24.), px(32.))).size,
+            size(px(1.), px(1.))
+        );
+    }
+}
+
 fn build_popup_positioner(
     globals: &Globals,
     options: &PopupOptions,
